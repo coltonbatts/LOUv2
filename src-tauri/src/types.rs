@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::models::SummarySource;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileTreeNode {
@@ -24,6 +26,38 @@ pub struct SearchResult {
     pub relative_path: String,
     pub snippet: String,
     pub rank: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviewMatchContext {
+    pub query: String,
+    pub matched_text: String,
+    pub line_number: usize,
+    pub column_number: usize,
+    pub start_offset: usize,
+    pub end_offset: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PreviewContentKind {
+    Full,
+    Excerpt,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FilePreview {
+    pub absolute_path: String,
+    pub relative_path: String,
+    pub workspace_id: i64,
+    pub file_name: String,
+    pub modified_at: i64,
+    pub size_bytes: u64,
+    pub content: String,
+    pub content_kind: PreviewContentKind,
+    pub match_context: Option<PreviewMatchContext>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -100,6 +134,9 @@ pub struct WorkspaceSummary {
     pub provider_label: String,
     pub generated_at: i64,
     pub content: String,
+    pub source: SummarySource,
+    pub model_id: Option<String>,
+    pub fallback_reason: Option<String>,
 }
 
 #[derive(Debug, Clone)]

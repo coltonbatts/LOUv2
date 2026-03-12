@@ -1,21 +1,23 @@
+mod config;
 mod db;
 mod error;
 mod models;
+mod preview;
 pub mod scan_diff;
 mod scanner;
 mod summary;
 mod types;
 mod workspace;
 
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
-use models::{StubSummaryProvider, SummaryProvider};
+use models::ModelManager;
 use rusqlite::Connection;
 use tauri::Manager;
 
 pub struct AppState {
     db: Mutex<Connection>,
-    summary_provider: Arc<dyn SummaryProvider>,
+    model_manager: ModelManager,
 }
 
 pub fn run() {
@@ -23,9 +25,10 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let connection = db::initialize(app.handle())?;
+            let config_store = config::ConfigStore::new(app.handle())?;
             app.manage(AppState {
                 db: Mutex::new(connection),
-                summary_provider: Arc::new(StubSummaryProvider),
+                model_manager: ModelManager::new(config_store),
             });
             Ok(())
         })
@@ -33,8 +36,11 @@ pub fn run() {
             workspace::add_workspace,
             workspace::list_workspaces,
             workspace::scan_workspace,
+            workspace::list_local_models,
+            workspace::test_local_provider,
             workspace::summarize_workspace,
             workspace::search_workspace,
+            workspace::read_file_preview,
             workspace::open_path,
             workspace::reveal_in_finder
         ])

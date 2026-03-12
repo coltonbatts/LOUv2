@@ -1,17 +1,35 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
-import { addWorkspace, listWorkspaces, scanWorkspace, summarizeWorkspace, searchWorkspace, openPath, revealInFinder } from './lib/api'
+import {
+  addWorkspace,
+  listWorkspaces,
+  openPath,
+  readFilePreview,
+  revealInFinder,
+  scanWorkspace,
+  searchWorkspace,
+  summarizeWorkspace,
+  testLocalProvider,
+} from './lib/api'
 import { CommandBar } from './components/CommandBar'
+import { FilePreviewPanel } from './components/FilePreviewPanel'
 import { SummaryPanel } from './components/SummaryPanel'
 import { WorkspaceCard } from './components/WorkspaceCard'
 import { SearchResults } from './components/SearchResults'
-import type { WorkspaceSnapshot, WorkspaceSummary, SearchResult } from './types'
+import type {
+  FilePreview,
+  LocalProviderStatus,
+  WorkspaceSnapshot,
+  WorkspaceSummary,
+  SearchResult,
+} from './types'
 
 function App() {
   const [workspaces, setWorkspaces] = useState<WorkspaceSnapshot[]>([])
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<number | null>(null)
   const [commandValue, setCommandValue] = useState('')
   const [summary, setSummary] = useState<WorkspaceSummary | null>(null)
+  const [providerStatus, setProviderStatus] = useState<LocalProviderStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [scanningId, setScanningId] = useState<number | null>(null)
   const [summarizing, setSummarizing] = useState(false)
@@ -19,10 +37,15 @@ function App() {
   const [searchResults, setSearchResults] = useState<SearchResult[] | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [searching, setSearching] = useState(false)
+  const [preview, setPreview] = useState<FilePreview | null>(null)
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewError, setPreviewError] = useState<string | null>(null)
+  const [selectedPreviewPath, setSelectedPreviewPath] = useState<string | null>(null)
   const commandRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     void loadWorkspaces()
+    void refreshProviderStatus()
   }, [])
 
   useEffect(() => {
@@ -57,6 +80,15 @@ function App() {
     }
   }
 
+  async function refreshProviderStatus() {
+    try {
+      const nextStatus = await testLocalProvider()
+      setProviderStatus(nextStatus)
+    } catch {
+      setProviderStatus(null)
+    }
+  }
+
   async function handleAddWorkspace() {
     setError(null)
 
@@ -76,7 +108,7 @@ function App() {
       setWorkspaces((current) => upsertWorkspace(current, workspace))
       setActiveWorkspaceId(workspace.id)
       setSummary(null)
-      setSearchResults(null)
+      clearSearchView()
     } catch (addError) {
       setError(toErrorMessage(addError))
     }
@@ -101,7 +133,7 @@ function App() {
       return
     }
 
-    const normalized = commandValue.trim().toLowerCase()
+      const normalized = commandValue.trim().toLowerCase()
 
     if ('what changed'.startsWith(normalized) && normalized.length > 0) {
       setCommandValue('what changed')
@@ -120,13 +152,20 @@ function App() {
       setSearching(true)
       setError(null)
       setSummary(null)
+      setPreview(null)
+      setPreviewError(null)
+      setSelectedPreviewPath(null)
       
       try {
         const results = await searchWorkspace(activeWorkspace.id, query)
         setSearchResults(results)
+        if (results.length > 0) {
+          await loadPreview(results[0], activeWorkspace, query)
+        }
       } catch (searchError) {
         setError(toErrorMessage(searchError))
         setSearchResults(null)
+        setPreview(null)
       } finally {
         setSearching(false)
       }
@@ -146,13 +185,20 @@ function App() {
     try {
       const nextSummary = await summarizeWorkspace(activeWorkspace.id)
       setSummary(nextSummary)
-      setSearchResults(null)
+      clearSearchView()
       setCommandValue('Summarize this workspace')
     } catch (summaryError) {
       setError(toErrorMessage(summaryError))
     } finally {
+      await refreshProviderStatus()
       setSummarizing(false)
     }
+  }
+
+  async function handlePreviewResult(result: SearchResult) {
+    if (!activeWorkspace) return
+
+    await loadPreview(result, activeWorkspace, searchQuery)
   }
 
   async function handleOpenResult(result: SearchResult) {
@@ -171,6 +217,31 @@ function App() {
     } catch (err) {
       setError(toErrorMessage(err))
     }
+  }
+
+  async function loadPreview(result: SearchResult, workspace: WorkspaceSnapshot, query: string) {
+    const absolutePath = joinWorkspacePath(workspace.rootPath, result.relativePath)
+
+    setPreviewLoading(true)
+    setPreviewError(null)
+    setSelectedPreviewPath(result.relativePath)
+
+    try {
+      const nextPreview = await readFilePreview(absolutePath, query)
+      setPreview(nextPreview)
+    } catch (previewLoadError) {
+      setPreview(null)
+      setPreviewError(toErrorMessage(previewLoadError))
+    } finally {
+      setPreviewLoading(false)
+    }
+  }
+
+  function clearSearchView() {
+    setSearchResults(null)
+    setPreview(null)
+    setPreviewError(null)
+    setSelectedPreviewPath(null)
   }
 
   return (
@@ -209,7 +280,7 @@ function App() {
                 onSelect={() => {
                   setActiveWorkspaceId(workspace.id)
                   setSummary(null)
-                  setSearchResults(null)
+                  clearSearchView()
                 }}
                 scanning={scanningId === workspace.id}
                 workspace={workspace}
@@ -218,16 +289,26 @@ function App() {
           </div>
 
           {searchResults !== null || searching ? (
-            <SearchResults 
-              key={searchQuery}
-              loading={searching} 
-              query={searchQuery} 
-              results={searchResults ?? []} 
-              onOpen={handleOpenResult}
-              onReveal={handleRevealResult}
-            />
+            <div className="search-stack">
+              <SearchResults
+                key={searchQuery}
+                activeRelativePath={preview?.relativePath ?? selectedPreviewPath}
+                loading={searching}
+                query={searchQuery}
+                results={searchResults ?? []}
+                onOpen={handleOpenResult}
+                onPreview={(result) => void handlePreviewResult(result)}
+                onReveal={handleRevealResult}
+              />
+              <FilePreviewPanel
+                error={previewError}
+                hasResults={(searchResults?.length ?? 0) > 0}
+                loading={previewLoading}
+                preview={preview}
+              />
+            </div>
           ) : (
-            <SummaryPanel loading={summarizing} summary={summary} />
+            <SummaryPanel loading={summarizing} providerStatus={providerStatus} summary={summary} />
           )}
         </section>
       )}
@@ -246,6 +327,10 @@ function toErrorMessage(error: unknown) {
   }
 
   return typeof error === 'string' ? error : 'Unknown error'
+}
+
+function joinWorkspacePath(rootPath: string, relativePath: string) {
+  return rootPath.endsWith('/') ? `${rootPath}${relativePath}` : `${rootPath}/${relativePath}`
 }
 
 export default App

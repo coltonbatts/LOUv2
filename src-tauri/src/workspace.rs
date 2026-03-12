@@ -1,20 +1,25 @@
 use std::fs;
 use std::path::PathBuf;
 
-use rusqlite::{params, OptionalExtension};
+use rusqlite::{OptionalExtension, params};
 use tauri::State;
 
+use crate::AppState;
 use crate::error::{AppError, AppResult};
+use crate::models::{LocalModelInfo, LocalProviderStatus};
+use crate::preview;
 use crate::scanner;
 use crate::summary::SummaryInput;
 use crate::types::{
-    ChangeCounts, RecentFile, SearchResult, ScanHistoryItem, ScanRecord, ScanStatus, WorkspaceHealth,
-    WorkspaceRecord, WorkspaceSnapshot, WorkspaceSummary,
+    ChangeCounts, FilePreview, RecentFile, ScanHistoryItem, ScanRecord, ScanStatus, SearchResult,
+    WorkspaceHealth, WorkspaceRecord, WorkspaceSnapshot, WorkspaceSummary,
 };
-use crate::AppState;
 
 #[tauri::command]
-pub fn add_workspace(root_path: String, state: State<'_, AppState>) -> Result<WorkspaceSnapshot, AppError> {
+pub fn add_workspace(
+    root_path: String,
+    state: State<'_, AppState>,
+) -> Result<WorkspaceSnapshot, AppError> {
     let canonical_path = canonicalize_workspace_path(root_path)?;
     let name = canonical_path
         .file_name()
@@ -24,7 +29,10 @@ pub fn add_workspace(root_path: String, state: State<'_, AppState>) -> Result<Wo
     let path_string = canonical_path.to_string_lossy().into_owned();
 
     let workspace_id = {
-        let connection = state.db.lock().expect("database mutex should not be poisoned");
+        let connection = state
+            .db
+            .lock()
+            .expect("database mutex should not be poisoned");
 
         if let Some(existing_id) = connection
             .query_row(
@@ -53,7 +61,10 @@ pub fn add_workspace(root_path: String, state: State<'_, AppState>) -> Result<Wo
 
 #[tauri::command]
 pub fn list_workspaces(state: State<'_, AppState>) -> Result<Vec<WorkspaceSnapshot>, AppError> {
-    let connection = state.db.lock().expect("database mutex should not be poisoned");
+    let connection = state
+        .db
+        .lock()
+        .expect("database mutex should not be poisoned");
     let mut statement = connection.prepare(
         "SELECT id, name, root_path, created_at, updated_at FROM workspaces ORDER BY updated_at DESC, id DESC",
     )?;
@@ -78,35 +89,70 @@ pub fn list_workspaces(state: State<'_, AppState>) -> Result<Vec<WorkspaceSnapsh
 }
 
 #[tauri::command]
-pub fn scan_workspace(workspace_id: i64, state: State<'_, AppState>) -> Result<WorkspaceSnapshot, AppError> {
+pub fn scan_workspace(
+    workspace_id: i64,
+    state: State<'_, AppState>,
+) -> Result<WorkspaceSnapshot, AppError> {
     persist_scan(&state, workspace_id)
 }
 
 #[tauri::command]
-pub fn summarize_workspace(workspace_id: i64, state: State<'_, AppState>) -> Result<WorkspaceSummary, AppError> {
+pub async fn list_local_models(
+    state: State<'_, AppState>,
+) -> Result<Vec<LocalModelInfo>, AppError> {
+    state.model_manager.list_local_models().await
+}
+
+#[tauri::command]
+pub async fn test_local_provider(
+    state: State<'_, AppState>,
+) -> Result<LocalProviderStatus, AppError> {
+    Ok(state.model_manager.test_local_provider().await)
+}
+
+#[tauri::command]
+pub async fn summarize_workspace(
+    workspace_id: i64,
+    state: State<'_, AppState>,
+) -> Result<WorkspaceSummary, AppError> {
     let snapshot = {
-        let connection = state.db.lock().expect("database mutex should not be poisoned");
+        let connection = state
+            .db
+            .lock()
+            .expect("database mutex should not be poisoned");
         load_workspace_snapshot(&connection, workspace_id)?
     };
 
-    let input = SummaryInput { workspace: snapshot };
-    let content = state.summary_provider.summarize_workspace(&input)?;
+    let input = SummaryInput {
+        workspace: snapshot,
+    };
+    let generated = state.model_manager.summarize_workspace(&input).await?;
 
     Ok(WorkspaceSummary {
         workspace_id,
-        provider_label: state.summary_provider.label().to_string(),
+        provider_label: generated.provider_label,
         generated_at: now_ts(),
-        content,
+        content: generated.content,
+        source: generated.source,
+        model_id: generated.model_id,
+        fallback_reason: generated.fallback_reason,
     })
 }
 
 #[tauri::command]
-pub fn search_workspace(workspace_id: i64, query: String, state: State<'_, AppState>) -> Result<Vec<SearchResult>, AppError> {
+pub fn search_workspace(
+    workspace_id: i64,
+    query: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<SearchResult>, AppError> {
     if query.trim().is_empty() {
         return Ok(Vec::new());
     }
 
-    let connection = state.db.lock().expect("database mutex should not be poisoned");
+    let connection = state
+        .db
+        .lock()
+        .expect("database mutex should not be poisoned");
 
     // BM25 for ranking, snippet for highlighting.
     // Querying content_index table.
@@ -154,13 +200,14 @@ pub fn search_workspace(workspace_id: i64, query: String, state: State<'_, AppSt
                  LIMIT 20",
             )?;
 
-            let prefix_results = prefix_stmt.query_map(params![workspace_id, prefix_query], |row| {
-                Ok(SearchResult {
-                    relative_path: row.get(0)?,
-                    snippet: row.get(1)?,
-                    rank: row.get(2)?,
-                })
-            })?;
+            let prefix_results =
+                prefix_stmt.query_map(params![workspace_id, prefix_query], |row| {
+                    Ok(SearchResult {
+                        relative_path: row.get(0)?,
+                        snippet: row.get(1)?,
+                        rank: row.get(2)?,
+                    })
+                })?;
 
             for row in prefix_results {
                 if let Ok(res) = row {
@@ -174,9 +221,37 @@ pub fn search_workspace(workspace_id: i64, query: String, state: State<'_, AppSt
 }
 
 #[tauri::command]
-pub fn open_path(workspace_id: i64, relative_path: String, state: State<'_, AppState>) -> Result<(), AppError> {
+pub fn read_file_preview(
+    path: String,
+    search_query: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<FilePreview, AppError> {
+    let connection = state
+        .db
+        .lock()
+        .expect("database mutex should not be poisoned");
+    let (workspace, canonical_target, relative_path) =
+        resolve_trusted_preview_path(&connection, &path)?;
+
+    preview::build_file_preview(
+        &canonical_target,
+        relative_path,
+        workspace.id,
+        search_query.as_deref(),
+    )
+}
+
+#[tauri::command]
+pub fn open_path(
+    workspace_id: i64,
+    relative_path: String,
+    state: State<'_, AppState>,
+) -> Result<(), AppError> {
     let target = {
-        let connection = state.db.lock().expect("database mutex should not be poisoned");
+        let connection = state
+            .db
+            .lock()
+            .expect("database mutex should not be poisoned");
         resolve_and_validate_path(&connection, workspace_id, &relative_path)?
     };
 
@@ -192,9 +267,16 @@ pub fn open_path(workspace_id: i64, relative_path: String, state: State<'_, AppS
 }
 
 #[tauri::command]
-pub fn reveal_in_finder(workspace_id: i64, relative_path: String, state: State<'_, AppState>) -> Result<(), AppError> {
+pub fn reveal_in_finder(
+    workspace_id: i64,
+    relative_path: String,
+    state: State<'_, AppState>,
+) -> Result<(), AppError> {
     let target = {
-        let connection = state.db.lock().expect("database mutex should not be poisoned");
+        let connection = state
+            .db
+            .lock()
+            .expect("database mutex should not be poisoned");
         resolve_and_validate_path(&connection, workspace_id, &relative_path)?
     };
 
@@ -232,25 +314,99 @@ fn resolve_and_validate_path(
     Ok(canonical_target)
 }
 
+fn resolve_trusted_preview_path(
+    connection: &rusqlite::Connection,
+    path: &str,
+) -> AppResult<(WorkspaceRecord, PathBuf, String)> {
+    let requested_path = PathBuf::from(path);
+    if !requested_path.is_absolute() || !requested_path.exists() {
+        return Err(AppError::invalid_path(requested_path));
+    }
+
+    let canonical_target = fs::canonicalize(&requested_path)?;
+
+    let mut statement = connection.prepare(
+        "SELECT id, name, root_path, created_at, updated_at FROM workspaces ORDER BY id ASC",
+    )?;
+
+    let workspace_rows = statement.query_map([], |row| {
+        Ok(WorkspaceRecord {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            root_path: row.get(2)?,
+            created_at: row.get(3)?,
+            updated_at: row.get(4)?,
+        })
+    })?;
+
+    let mut best_match: Option<(WorkspaceRecord, PathBuf)> = None;
+    let mut best_depth = 0_usize;
+
+    for workspace_row in workspace_rows {
+        let workspace = workspace_row?;
+        let canonical_root = canonicalize_workspace_path(workspace.root_path.clone())?;
+        if canonical_target.starts_with(&canonical_root) {
+            let depth = canonical_root.components().count();
+            if depth >= best_depth {
+                best_depth = depth;
+                best_match = Some((workspace, canonical_root));
+            }
+        }
+    }
+
+    let Some((workspace, canonical_root)) = best_match else {
+        return Err(AppError::invalid_path(canonical_target));
+    };
+
+    let relative_path = canonical_target
+        .strip_prefix(&canonical_root)
+        .map_err(|_| AppError::invalid_path(canonical_target.clone()))?
+        .to_string_lossy()
+        .into_owned();
+
+    if relative_path.is_empty() {
+        return Err(AppError::invalid_path(canonical_target));
+    }
+
+    Ok((workspace, canonical_target, relative_path))
+}
+
 fn persist_scan(state: &AppState, workspace_id: i64) -> AppResult<WorkspaceSnapshot> {
     let workspace = {
-        let connection = state.db.lock().expect("database mutex should not be poisoned");
+        let connection = state
+            .db
+            .lock()
+            .expect("database mutex should not be poisoned");
         load_workspace_record(&connection, workspace_id)?
     };
 
     let previous_snapshot = {
-        let connection = state.db.lock().expect("database mutex should not be poisoned");
+        let connection = state
+            .db
+            .lock()
+            .expect("database mutex should not be poisoned");
         load_workspace_snapshot(&connection, workspace_id).ok()
     };
 
     let scan_output_result = scanner::scan_workspace(PathBuf::from(&workspace.root_path).as_path());
     let now = now_ts();
 
-    let (markers_json, tree_json, file_count, dir_count, status, added, removed, modified, recent_files, file_contents) = match scan_output_result {
+    let (
+        markers_json,
+        tree_json,
+        file_count,
+        dir_count,
+        status,
+        added,
+        removed,
+        modified,
+        recent_files,
+        file_contents,
+    ) = match scan_output_result {
         Ok(scan_output) => {
             let markers_json = serde_json::to_string(&scan_output.markers)?;
             let tree_json = serde_json::to_string(&scan_output.file_tree)?;
-            
+
             let dummy_new = WorkspaceSnapshot {
                 id: workspace.id,
                 name: workspace.name.clone(),
@@ -266,7 +422,11 @@ fn persist_scan(state: &AppState, workspace_id: i64) -> AppResult<WorkspaceSnaps
                 added_files: Vec::new(),
                 removed_files: Vec::new(),
                 modified_files: Vec::new(),
-                change_counts: ChangeCounts { added: 0, removed: 0, modified: 0 },
+                change_counts: ChangeCounts {
+                    added: 0,
+                    removed: 0,
+                    modified: 0,
+                },
                 resume_suggestion: None,
                 health_state: WorkspaceHealth::Ready,
                 latest_scan_status: Some(ScanStatus::Success),
@@ -274,7 +434,7 @@ fn persist_scan(state: &AppState, workspace_id: i64) -> AppResult<WorkspaceSnaps
             };
 
             let diff = crate::scan_diff::compute_diff(previous_snapshot.as_ref(), &dummy_new);
-            
+
             (
                 markers_json,
                 tree_json,
@@ -288,24 +448,25 @@ fn persist_scan(state: &AppState, workspace_id: i64) -> AppResult<WorkspaceSnaps
                 scan_output.file_contents,
             )
         }
-        Err(_) => {
-            (
-                "[]".to_string(),
-                "[]".to_string(),
-                0,
-                0,
-                "failed".to_string(),
-                0,
-                0,
-                0,
-                Vec::new(),
-                Vec::new(),
-            )
-        }
+        Err(_) => (
+            "[]".to_string(),
+            "[]".to_string(),
+            0,
+            0,
+            "failed".to_string(),
+            0,
+            0,
+            0,
+            Vec::new(),
+            Vec::new(),
+        ),
     };
 
     {
-        let connection = state.db.lock().expect("database mutex should not be poisoned");
+        let connection = state
+            .db
+            .lock()
+            .expect("database mutex should not be poisoned");
         connection.execute(
             "INSERT INTO scans (workspace_id, scanned_at, markers_json, tree_json, file_count, dir_count, status, added_count, removed_count, modified_count) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![
@@ -375,7 +536,10 @@ fn persist_scan(state: &AppState, workspace_id: i64) -> AppResult<WorkspaceSnaps
         )?;
     }
 
-    let connection = state.db.lock().expect("database mutex should not be poisoned");
+    let connection = state
+        .db
+        .lock()
+        .expect("database mutex should not be poisoned");
     load_workspace_snapshot(&connection, workspace_id)
 }
 
@@ -474,7 +638,11 @@ fn load_workspace_snapshot(
                 added_files: Vec::new(),
                 removed_files: Vec::new(),
                 modified_files: Vec::new(),
-                change_counts: ChangeCounts { added: 0, removed: 0, modified: 0 },
+                change_counts: ChangeCounts {
+                    added: 0,
+                    removed: 0,
+                    modified: 0,
+                },
                 resume_suggestion: None,
                 health_state,
                 latest_scan_status,
@@ -497,35 +665,41 @@ fn load_workspace_snapshot(
             added_files: Vec::new(),
             removed_files: Vec::new(),
             modified_files: Vec::new(),
-            change_counts: ChangeCounts { added: 0, removed: 0, modified: 0 },
+            change_counts: ChangeCounts {
+                added: 0,
+                removed: 0,
+                modified: 0,
+            },
             resume_suggestion: None,
             health_state,
             latest_scan_status,
             recent_scan_history,
         };
 
-        let old_snapshot = previous_scan.map(|old_scan| {
-            WorkspaceSnapshot {
-                id: workspace.id,
-                name: workspace.name.clone(),
-                root_path: workspace.root_path.clone(),
-                created_at: workspace.created_at,
-                updated_at: old_scan.scanned_at,
-                last_scan_at: Some(old_scan.scanned_at),
-                detected_markers: serde_json::from_str(&old_scan.markers_json).unwrap_or_default(),
-                recent_files: Vec::new(),
-                file_tree: serde_json::from_str(&old_scan.tree_json).unwrap_or_default(),
-                file_count: old_scan.file_count,
-                dir_count: old_scan.dir_count,
-                added_files: Vec::new(),
-                removed_files: Vec::new(),
-                modified_files: Vec::new(),
-                change_counts: ChangeCounts { added: 0, removed: 0, modified: 0 },
-                resume_suggestion: None,
-                health_state: WorkspaceHealth::Ready,
-                latest_scan_status: Some(ScanStatus::Success),
-                recent_scan_history: Vec::new(),
-            }
+        let old_snapshot = previous_scan.map(|old_scan| WorkspaceSnapshot {
+            id: workspace.id,
+            name: workspace.name.clone(),
+            root_path: workspace.root_path.clone(),
+            created_at: workspace.created_at,
+            updated_at: old_scan.scanned_at,
+            last_scan_at: Some(old_scan.scanned_at),
+            detected_markers: serde_json::from_str(&old_scan.markers_json).unwrap_or_default(),
+            recent_files: Vec::new(),
+            file_tree: serde_json::from_str(&old_scan.tree_json).unwrap_or_default(),
+            file_count: old_scan.file_count,
+            dir_count: old_scan.dir_count,
+            added_files: Vec::new(),
+            removed_files: Vec::new(),
+            modified_files: Vec::new(),
+            change_counts: ChangeCounts {
+                added: 0,
+                removed: 0,
+                modified: 0,
+            },
+            resume_suggestion: None,
+            health_state: WorkspaceHealth::Ready,
+            latest_scan_status: Some(ScanStatus::Success),
+            recent_scan_history: Vec::new(),
         });
 
         let diff = crate::scan_diff::compute_diff(old_snapshot.as_ref(), &snapshot);
@@ -552,7 +726,11 @@ fn load_workspace_snapshot(
             added_files: Vec::new(),
             removed_files: Vec::new(),
             modified_files: Vec::new(),
-            change_counts: ChangeCounts { added: 0, removed: 0, modified: 0 },
+            change_counts: ChangeCounts {
+                added: 0,
+                removed: 0,
+                modified: 0,
+            },
             resume_suggestion: None,
             health_state,
             latest_scan_status,
@@ -583,7 +761,10 @@ fn load_workspace_record(
         .ok_or(AppError::WorkspaceNotFound(workspace_id))
 }
 
-fn load_recent_files(connection: &rusqlite::Connection, workspace_id: i64) -> AppResult<Vec<RecentFile>> {
+fn load_recent_files(
+    connection: &rusqlite::Connection,
+    workspace_id: i64,
+) -> AppResult<Vec<RecentFile>> {
     let mut statement = connection.prepare(
         "SELECT relative_path, modified_at, size_bytes
          FROM recent_files

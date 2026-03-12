@@ -1,5 +1,12 @@
 import { invoke } from '@tauri-apps/api/core'
-import type { WorkspaceSnapshot, WorkspaceSummary, SearchResult } from '../types'
+import type {
+  FilePreview,
+  LocalModelInfo,
+  LocalProviderStatus,
+  WorkspaceSnapshot,
+  WorkspaceSummary,
+  SearchResult,
+} from '../types'
 
 export function addWorkspace(rootPath: string) {
   return invoke<WorkspaceSnapshot>('add_workspace', { rootPath })
@@ -17,8 +24,20 @@ export function summarizeWorkspace(workspaceId: number) {
   return invoke<WorkspaceSummary>('summarize_workspace', { workspaceId })
 }
 
+export function listLocalModels() {
+  return invoke<LocalModelInfo[]>('list_local_models')
+}
+
+export function testLocalProvider() {
+  return invoke<LocalProviderStatus>('test_local_provider')
+}
+
 export function searchWorkspace(workspaceId: number, query: string) {
   return invoke<SearchResult[]>('search_workspace', { workspaceId, query })
+}
+
+export function readFilePreview(path: string, searchQuery?: string) {
+  return invoke<FilePreview>('read_file_preview', { path, searchQuery })
 }
 
 export function openPath(workspaceId: number, relativePath: string) {

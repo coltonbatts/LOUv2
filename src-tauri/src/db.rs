@@ -1,5 +1,5 @@
-use std::fs;
 use rusqlite::Connection;
+use std::fs;
 use tauri::{AppHandle, Manager};
 
 use crate::error::{AppError, AppResult};

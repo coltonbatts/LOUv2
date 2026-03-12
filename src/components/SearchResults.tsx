@@ -5,11 +5,21 @@ interface SearchResultsProps {
   loading: boolean
   results: SearchResult[]
   query: string
+  activeRelativePath: string | null
+  onPreview: (result: SearchResult) => void
   onOpen: (result: SearchResult) => void
   onReveal: (result: SearchResult) => void
 }
 
-export function SearchResults({ loading, results, query, onOpen, onReveal }: SearchResultsProps) {
+export function SearchResults({
+  loading,
+  results,
+  query,
+  activeRelativePath,
+  onPreview,
+  onOpen,
+  onReveal,
+}: SearchResultsProps) {
   const [selectedIndex, setSelectedIndex] = useState(0)
 
   useEffect(() => {
@@ -25,14 +35,14 @@ export function SearchResults({ loading, results, query, onOpen, onReveal }: Sea
       } else if (e.key === 'Enter') {
         e.preventDefault()
         if (selectedIndex >= 0 && selectedIndex < results.length) {
-          onOpen(results[selectedIndex])
+          onPreview(results[selectedIndex])
         }
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [results, selectedIndex, onOpen])
+  }, [results, selectedIndex, onPreview])
 
   async function handleCopyPath(result: SearchResult, e: React.MouseEvent) {
     e.stopPropagation()
@@ -71,13 +81,20 @@ export function SearchResults({ loading, results, query, onOpen, onReveal }: Sea
             {results.map((result, idx) => (
                 <li 
                   key={`${result.relativePath}-${idx}`} 
-                  className={`search-item ${idx === selectedIndex ? 'is-selected' : ''}`}
-                  onClick={() => onOpen(result)}
+                  className={`search-item ${idx === selectedIndex || result.relativePath === activeRelativePath ? 'is-selected' : ''}`}
+                  onClick={() => onPreview(result)}
                   onMouseEnter={() => setSelectedIndex(idx)}
                 >
                   <div className="search-item-header">
                     <div className="search-item-path">{result.relativePath}</div>
                     <div className="search-item-actions">
+                      <button
+                        className="action-button"
+                        onClick={(e) => { e.stopPropagation(); onOpen(result) }}
+                        type="button"
+                      >
+                        Open
+                      </button>
                       <button 
                         className="action-button" 
                         onClick={(e) => { e.stopPropagation(); onReveal(result); }}
