@@ -35,7 +35,7 @@ import type {
 
 const LIQUIDAI_PRESET = {
   enabled: true,
-  baseUrl: 'http://localhost:8080/v1',
+  baseUrl: 'http://localhost:1234/v1',
   modelId: 'LiquidAI/LFM2.5-1.2B-Thinking-MLX-4bit',
   timeoutMs: 15000,
   allowDeterministicFallback: true,
@@ -47,7 +47,7 @@ const LIQUIDAI_PRESET = {
 
 const LLAMA_CPP_PRESET = {
   enabled: true,
-  baseUrl: 'http://localhost:8080/v1',
+  baseUrl: 'http://localhost:1234/v1',
   timeoutMs: 15000,
   allowDeterministicFallback: true,
   apiFlavor: 'chat_completions' as const,

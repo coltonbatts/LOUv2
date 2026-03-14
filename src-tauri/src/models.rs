@@ -49,7 +49,7 @@ impl LocalModelConfig {
     pub fn liquidai_preset() -> Self {
         Self {
             enabled: true,
-            base_url: "http://localhost:8080/v1".to_string(),
+            base_url: "http://localhost:1234/v1".to_string(),
             model_id: Some("LiquidAI/LFM2.5-1.2B-Thinking-MLX-4bit".to_string()),
             timeout_ms: 15_000,
             allow_deterministic_fallback: true,
@@ -63,7 +63,7 @@ impl LocalModelConfig {
     pub fn llama_cpp_preset() -> Self {
         Self {
             enabled: true,
-            base_url: "http://localhost:8080/v1".to_string(),
+            base_url: "http://localhost:1234/v1".to_string(),
             model_id: None,
             timeout_ms: 15_000,
             allow_deterministic_fallback: true,
