@@ -6,7 +6,7 @@ use tauri::State;
 
 use crate::AppState;
 use crate::error::{AppError, AppResult};
-use crate::models::{LocalModelInfo, LocalProviderStatus};
+use crate::models::{LocalModelConfig, LocalModelInfo, LocalProviderStatus};
 use crate::preview;
 use crate::scanner;
 use crate::summary::SummaryInput;
@@ -108,6 +108,19 @@ pub async fn test_local_provider(
     state: State<'_, AppState>,
 ) -> Result<LocalProviderStatus, AppError> {
     Ok(state.model_manager.test_local_provider().await)
+}
+
+#[tauri::command]
+pub fn get_local_model_config(state: State<'_, AppState>) -> Result<LocalModelConfig, AppError> {
+    state.model_manager.load_local_config()
+}
+
+#[tauri::command]
+pub fn save_local_model_config(
+    config: LocalModelConfig,
+    state: State<'_, AppState>,
+) -> Result<LocalModelConfig, AppError> {
+    state.model_manager.save_local_config(config)
 }
 
 #[tauri::command]
@@ -292,7 +305,7 @@ pub fn reveal_in_finder(
     Ok(())
 }
 
-fn resolve_and_validate_path(
+pub(crate) fn resolve_and_validate_path(
     connection: &rusqlite::Connection,
     workspace_id: i64,
     relative_path: &str,
@@ -543,7 +556,7 @@ fn persist_scan(state: &AppState, workspace_id: i64) -> AppResult<WorkspaceSnaps
     load_workspace_snapshot(&connection, workspace_id)
 }
 
-fn load_workspace_snapshot(
+pub(crate) fn load_workspace_snapshot(
     connection: &rusqlite::Connection,
     workspace_id: i64,
 ) -> AppResult<WorkspaceSnapshot> {

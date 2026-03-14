@@ -1,38 +1,40 @@
-import { useMemo } from 'react'
 import type { RefObject } from 'react'
+import type { LocalProviderStatus } from '../types'
 
 interface CommandBarProps {
   value: string
   onValueChange: (value: string) => void
   onSubmit: () => void
   onAddWorkspace: () => void
+  onRescan?: () => void
+  providerStatus: LocalProviderStatus | null
   inputRef?: RefObject<HTMLInputElement | null>
   disabled?: boolean
 }
-
-const AVAILABLE_ACTIONS = ['Summarize this workspace', 'what changed']
 
 export function CommandBar({
   value,
   onValueChange,
   onSubmit,
   onAddWorkspace,
+  onRescan,
+  providerStatus,
   inputRef,
   disabled = false,
 }: CommandBarProps) {
-  const matchedActions = useMemo(() => {
-    const normalized = value.trim().toLowerCase()
-    if (normalized.length === 0) return AVAILABLE_ACTIONS
-    return AVAILABLE_ACTIONS.filter((action) => action.toLowerCase().startsWith(normalized))
-  }, [value])
-
-  const hasMatch = matchedActions.length > 0
+  const connectionLabel = providerStatus
+    ? providerStatus.enabled
+      ? providerStatus.healthy
+        ? 'Healthy'
+        : 'Offline'
+      : 'Disabled'
+    : 'Checking'
 
   return (
     <header className="command-shell">
       <div className="brand-block">
         <span className="eyebrow">LOU</span>
-        <h1>Trusted Workspace</h1>
+        <h1>Operator Workspace</h1>
       </div>
 
       <div className="command-bar" role="search">
@@ -42,7 +44,7 @@ export function CommandBar({
 
         <div className="command-input-wrap">
           <input
-            aria-label="Command bar"
+            aria-label="Workspace search"
             className="command-input"
             disabled={disabled}
             onChange={(event) => onValueChange(event.target.value)}
@@ -52,31 +54,26 @@ export function CommandBar({
                 onSubmit()
               }
             }}
-            placeholder="Type “Summarize this workspace”"
+            placeholder="Search indexed files, symbols, or topics in the active workspace"
             ref={inputRef}
             value={value}
           />
 
           <div className="command-hint-row">
-            <div style={{ display: 'flex', gap: '8px' }}>
-              {matchedActions.map((action) => (
-                <button
-                  className="command-suggestion"
-                  disabled={disabled}
-                  key={action}
-                  onClick={() => {
-                    onValueChange(action)
-                    onSubmit()
-                  }}
-                  type="button"
-                >
-                  {action}
-                </button>
-              ))}
+            <div className="command-actions">
+              <button className="command-suggestion" disabled={disabled || !value.trim()} onClick={onSubmit} type="button">
+                Search
+              </button>
+              <button className="secondary-button" disabled={disabled || !onRescan} onClick={onRescan} type="button">
+                Rescan
+              </button>
             </div>
-            <span className={`command-status${hasMatch ? ' is-ready' : ''}`}>
-              {disabled ? 'Add a workspace first' : hasMatch ? 'Press Enter to run' : 'Unknown command'}
-            </span>
+            <div className="command-provider-status">
+              <span className={`provider-pill provider-pill-${connectionLabel.toLowerCase()}`}>{connectionLabel}</span>
+              <span className="command-status">
+                {providerStatus?.selectedModelId ?? providerStatus?.configuredModelId ?? 'auto-select first available'}
+              </span>
+            </div>
           </div>
         </div>
       </div>

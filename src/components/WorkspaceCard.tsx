@@ -7,6 +7,7 @@ interface WorkspaceCardProps {
   isActive: boolean
   onSelect: () => void
   onScan: () => void
+  onClose?: () => void
   scanning?: boolean
 }
 
@@ -15,20 +16,36 @@ export function WorkspaceCard({
   isActive,
   onSelect,
   onScan,
+  onClose,
   scanning = false,
 }: WorkspaceCardProps) {
   return (
     <article className={`workspace-card${isActive ? ' is-active' : ''}`}>
       <button className="workspace-card-hitbox" onClick={onSelect} type="button">
-        <div className="workspace-heading" style={{ alignItems: 'center' }}>
+        <div className="workspace-heading" style={{ alignItems: 'flex-start' }}>
           <div>
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '6px' }}>
               <p className="workspace-label" style={{ margin: 0 }}>Trusted workspace</p>
               <WorkspaceHealthBadge health={scanning ? 'scanning' : workspace.healthState} />
             </div>
-            <h2>{workspace.name}</h2>
+            <h2 style={{ marginBottom: 0 }}>{workspace.name}</h2>
           </div>
-          <span className="workspace-pill">{workspace.fileCount} files</span>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '8px' }}>
+            {isActive && onClose ? (
+              <button
+                className="secondary-button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onClose()
+                }}
+                type="button"
+                style={{ padding: '4px 10px', fontSize: '0.75rem' }}
+              >
+                Close View
+              </button>
+            ) : null}
+            <span className="workspace-pill">{workspace.fileCount} files</span>
+          </div>
         </div>
 
         <p className="workspace-path">{workspace.rootPath}</p>

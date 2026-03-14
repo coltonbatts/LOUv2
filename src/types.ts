@@ -66,6 +66,18 @@ export type SummarySource = 'deterministic' | 'local_model' | 'fallback_after_er
 
 export type LocalApiFlavor = 'chat_completions' | 'responses'
 
+export interface LocalModelConfig {
+  enabled: boolean
+  baseUrl: string
+  modelId: string | null
+  timeoutMs: number
+  allowDeterministicFallback: boolean
+  apiFlavor: LocalApiFlavor
+  temperature: number
+  topP: number
+  topK: number
+}
+
 export interface LocalModelInfo {
   id: string
   ownedBy: string | null
@@ -114,3 +126,84 @@ export interface FilePreview {
   contentKind: PreviewContentKind
   matchContext: PreviewMatchContext | null
 }
+
+export type ContextPacketMode = 'model_only' | 'context_assisted' | 'deterministic'
+
+export type ContextSourceType =
+  | 'workspace_summary'
+  | 'scan_diff'
+  | 'recent_file'
+  | 'search_hit'
+  | 'file_excerpt'
+  | 'full_file'
+  | 'note'
+
+export interface ContextPacketBudget {
+  targetInputTokens: number
+  contextTokens: number
+  systemTokens: number
+  outputTokens: number
+}
+
+export interface TruncationReport {
+  truncated: boolean
+  summary: string
+  omittedItems: string[]
+}
+
+export interface ContextPacketItem {
+  id: string
+  sourceType: ContextSourceType
+  title: string
+  path: string | null
+  snippet: string
+  charCount: number
+  estimatedTokens: number
+  priority: number
+  included: boolean
+  autoAdded: boolean
+  pinned: boolean
+}
+
+export interface ContextPacket {
+  packetId: string
+  workspaceId: number
+  prompt: string
+  mode: ContextPacketMode
+  items: ContextPacketItem[]
+  budget: ContextPacketBudget
+  estimatedTokens: number
+  truncationReport: TruncationReport
+  createdAt: number
+  renderedText: string
+}
+
+export type OperatorResponseSource = 'local_model'
+export type OperatorMode = 'answer_question' | 'generate_tags' | 'choose_tool_action'
+
+export interface OperatorResponse {
+  packet: ContextPacket
+  providerLabel: string
+  generatedAt: number
+  content: string
+  source: OperatorResponseSource
+  modelId: string | null
+}
+
+export type PinnedContextItemInput =
+  | {
+      kind: 'search_hit'
+      relativePath: string
+      snippet: string
+      query: string | null
+    }
+  | {
+      kind: 'preview'
+      relativePath: string
+      query: string | null
+    }
+  | {
+      kind: 'note'
+      title: string
+      content: string
+    }

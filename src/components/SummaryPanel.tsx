@@ -1,5 +1,6 @@
 import type { LocalProviderStatus, WorkspaceSummary } from '../types'
 import { formatDateTime } from '../lib/format'
+import { ModelResponseBlock } from './ModelResponseBlock'
 
 interface SummaryPanelProps {
   summary: WorkspaceSummary | null
@@ -53,7 +54,7 @@ export function SummaryPanel({ summary, providerStatus, loading = false }: Summa
           <p className="summary-meta">Generated {formatDateTime(summary.generatedAt)}</p>
           {summary.modelId ? <p className="summary-meta">Model {summary.modelId}</p> : null}
           {summary.fallbackReason ? <p className="provider-error">{summary.fallbackReason}</p> : null}
-          <pre className="summary-copy">{summary.content}</pre>
+          <ModelResponseBlock content={summary.content} />
         </>
       ) : (
         <p className="summary-empty">

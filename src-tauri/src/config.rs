@@ -28,6 +28,12 @@ impl ConfigStore {
         Ok(store)
     }
 
+    pub fn from_path<P: AsRef<Path>>(path: P) -> Self {
+        Self {
+            path: path.as_ref().to_path_buf(),
+        }
+    }
+
     pub fn load(&self) -> AppResult<LocalModelConfig> {
         if !self.path.exists() {
             let config = LocalModelConfig::default();

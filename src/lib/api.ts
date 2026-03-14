@@ -1,8 +1,13 @@
 import { invoke } from '@tauri-apps/api/core'
 import type {
+  ContextPacket,
   FilePreview,
+  LocalModelConfig,
   LocalModelInfo,
   LocalProviderStatus,
+  OperatorMode,
+  OperatorResponse,
+  PinnedContextItemInput,
   WorkspaceSnapshot,
   WorkspaceSummary,
   SearchResult,
@@ -32,6 +37,14 @@ export function testLocalProvider() {
   return invoke<LocalProviderStatus>('test_local_provider')
 }
 
+export function getLocalModelConfig() {
+  return invoke<LocalModelConfig>('get_local_model_config')
+}
+
+export function saveLocalModelConfig(config: LocalModelConfig) {
+  return invoke<LocalModelConfig>('save_local_model_config', { config })
+}
+
 export function searchWorkspace(workspaceId: number, query: string) {
   return invoke<SearchResult[]>('search_workspace', { workspaceId, query })
 }
@@ -46,4 +59,12 @@ export function openPath(workspaceId: number, relativePath: string) {
 
 export function revealInFinder(workspaceId: number, relativePath: string) {
   return invoke<void>('reveal_in_finder', { workspaceId, relativePath })
+}
+
+export function buildContextPacket(workspaceId: number, prompt: string, pinnedItems: PinnedContextItemInput[]) {
+  return invoke<ContextPacket>('build_context_packet', { workspaceId, prompt, pinnedItems })
+}
+
+export function runOperatorPrompt(workspaceId: number, prompt: string, mode: OperatorMode, pinnedItems: PinnedContextItemInput[]) {
+  return invoke<OperatorResponse>('run_operator_prompt', { workspaceId, prompt, mode, pinnedItems })
 }

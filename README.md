@@ -1,73 +1,60 @@
-# React + TypeScript + Vite
+# LOUv2: AI-Powered Operator Workspaces
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+LOUv2 is a modern, high-performance desktop application built with **Tauri**, **React**, and **Rust**. It provides a sophisticated environment for managing trusted workspaces and interacting with local AI models (like LiquidAI and Llama.cpp) through a feature-rich "Operator" interface.
 
-Currently, two official plugins are available:
+## Key Features
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Project-Centric Workspaces**: Add and manage trusted folders as persistent workspaces.
+- **Deep Context Acquisition**:
+  - **Automated Scanning**: Quickly indexes your workspace to build a comprehensive context snapshot.
+  - **Smart Search**: Retrieve relevant code snippets and files with semantic-aware search.
+  - **Context Pining**: Selective "pinning" of search results and file previews to curate the perfect context packet for LLM prompts.
+- **Operator Run Panel**:
+  - **Multi-Mode Interaction**: Switch between question answering, code generation, and custom operator modes.
+  - **Local Model Presets**: Built-in support for LiquidAI (LFM-2.5-1.2B) and Llama.cpp with optimized settings.
+  - **Real-time Context Tray**: Monitor exactly what information is being sent to your model.
+- **Privacy First**: Designed for local-first operations, keeping your data and source code on your machine.
 
-## React Compiler
+## Tech Stack
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- **Frontend**: React 19, Vite, TypeScript
+- **Backend**: Rust (via Tauri 2.0)
+- **Database**: SQLite (managed via Rust/Rusqlite)
+- **Styling**: Vanilla CSS with a focus on modern, premium aesthetics
 
-## Expanding the ESLint configuration
+## Getting Started
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+### Prerequisites
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+- [Node.js](https://nodejs.org/) (v20+)
+- [Rust](https://www.rust-lang.org/tools/install) (stable)
+- [Tauri CLI](https://tauri.app/v1/guides/getting-started/prerequisites)
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+### Installation
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+1. Clone the repository:
+   ```bash
+   git clone https://github.com/coltonbatts/LOUv2.git
+   cd LOUv2
+   ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+3. Run the application in development mode:
+   ```bash
+   npm run tauri dev
+   ```
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+## Development
+
+- `npm run dev`: Starts the Vite development server for the frontend.
+- `npm run build`: Builds the production-ready frontend and backend.
+- `src-tauri/`: Contains the Rust backend logic, including workspace scanning and model orchestration.
+- `src/`: Contains the React frontend components and state management.
+
+## License
+
+[Add License Information Here]

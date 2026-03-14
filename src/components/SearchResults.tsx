@@ -6,8 +6,10 @@ interface SearchResultsProps {
   results: SearchResult[]
   query: string
   activeRelativePath: string | null
+  isPinned: (result: SearchResult) => boolean
   onPreview: (result: SearchResult) => void
   onOpen: (result: SearchResult) => void
+  onPin: (result: SearchResult) => void
   onReveal: (result: SearchResult) => void
 }
 
@@ -16,8 +18,10 @@ export function SearchResults({
   results,
   query,
   activeRelativePath,
+  isPinned,
   onPreview,
   onOpen,
+  onPin,
   onReveal,
 }: SearchResultsProps) {
   const [selectedIndex, setSelectedIndex] = useState(0)
@@ -101,6 +105,13 @@ export function SearchResults({
                         type="button"
                       >
                         Reveal
+                      </button>
+                      <button
+                        className="action-button"
+                        onClick={(e) => { e.stopPropagation(); onPin(result) }}
+                        type="button"
+                      >
+                        {isPinned(result) ? 'Unpin' : 'Pin'}
                       </button>
                       <button 
                         className="action-button" 

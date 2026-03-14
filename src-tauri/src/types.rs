@@ -171,3 +171,11 @@ pub struct ScanOutput {
     pub file_count: u64,
     pub dir_count: u64,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OperatorMode {
+    AnswerQuestion,
+    GenerateTags,
+    ChooseToolAction,
+}

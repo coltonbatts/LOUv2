@@ -7,9 +7,11 @@ interface FilePreviewPanelProps {
   loading: boolean
   error: string | null
   hasResults: boolean
+  isPinned: boolean
+  onPin: () => void
 }
 
-export function FilePreviewPanel({ preview, loading, error, hasResults }: FilePreviewPanelProps) {
+export function FilePreviewPanel({ preview, loading, error, hasResults, isPinned, onPin }: FilePreviewPanelProps) {
   const matchRef = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
@@ -26,9 +28,14 @@ export function FilePreviewPanel({ preview, loading, error, hasResults }: FilePr
           <h2>File Preview</h2>
         </div>
         {preview ? (
-          <span className="workspace-pill">
-            {preview.contentKind === 'full' ? 'Full text' : 'Excerpt'}
-          </span>
+          <div className="preview-actions">
+            <span className="workspace-pill">
+              {preview.contentKind === 'full' ? 'Full text' : 'Excerpt'}
+            </span>
+            <button className="secondary-button" onClick={onPin} type="button">
+              {isPinned ? 'Unpin from tray' : 'Pin to tray'}
+            </button>
+          </div>
         ) : null}
       </div>
 

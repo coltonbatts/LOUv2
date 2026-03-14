@@ -2,10 +2,15 @@
 name = "louv2"
 version = "0.1.0"
 edition = "2024"
+default-run = "louv2"
 
 [lib]
 name = "louv2_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "eval_harness"
+path = "src/bin/eval_harness.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -18,5 +23,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
+tempfile = "3"
 thiserror = "2"
+tokio = { version = "1", features = ["full"] }
 walkdir = "2"

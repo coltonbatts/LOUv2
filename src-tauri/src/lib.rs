@@ -1,13 +1,15 @@
-mod config;
+pub mod config;
 mod db;
-mod error;
-mod models;
+pub mod error;
+pub mod models;
+pub mod operator;
 mod preview;
 pub mod scan_diff;
 mod scanner;
 mod summary;
-mod types;
-mod workspace;
+pub mod tools;
+pub mod types;
+pub mod workspace;
 
 use std::sync::Mutex;
 
@@ -38,11 +40,15 @@ pub fn run() {
             workspace::scan_workspace,
             workspace::list_local_models,
             workspace::test_local_provider,
+            workspace::get_local_model_config,
+            workspace::save_local_model_config,
             workspace::summarize_workspace,
             workspace::search_workspace,
             workspace::read_file_preview,
             workspace::open_path,
-            workspace::reveal_in_finder
+            workspace::reveal_in_finder,
+            operator::build_context_packet,
+            operator::run_operator_prompt
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
